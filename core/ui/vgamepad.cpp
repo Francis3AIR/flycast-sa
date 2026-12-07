@@ -404,6 +404,9 @@ void draw()
 		if (Controls[Left].pos.x == 0.f)
 			// mark done
 			Controls[Left].pos.x = 1e-12f;
+		// CUSTOM: permanently disable X and Y buttons (hidden + no touch)
+		Controls[X].disabled = true;
+		Controls[Y].disabled = true;
 	}
 		
 	ImDrawList *drawList = ImGui::GetBackgroundDrawList();
@@ -412,8 +415,7 @@ void draw()
 	drawButton(drawList, Controls[Right], kcode[0] & buttonMap[Right]);
 	drawButton(drawList, Controls[Down], kcode[0] & buttonMap[Down]);
 
-	drawButton(drawList, Controls[X], kcode[0] & buttonMap[X]);
-	drawButton(drawList, Controls[Y], kcode[0] & buttonMap[Y]);
+	// CUSTOM: X and Y removed from the virtual gamepad
 	drawButton(drawList, Controls[B], kcode[0] & buttonMap[B]);
 	drawButton(drawList, Controls[A], kcode[0] & buttonMap[A]);
 
