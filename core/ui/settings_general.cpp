@@ -269,14 +269,14 @@ void gui_settings_general()
 // CUSTOM: completely removed from the in-game (pause) settings screen;
 // only available from the setup/settings screen outside of gameplay
 #if !defined(TARGET_IPHONE)
-    if (!game_started)
-    {
     ImVec2 size;
     size.x = 0.0f;
     size.y = (ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().FramePadding.y * 2.f)
     				* (config::ContentPath.get().size() + 1);
 
     ImVec2 childSize;
+    if (!game_started)
+    {
     if (beginFrame(T("Content Location"), size, &childSize))
     {
     	int to_delete = -1;
@@ -313,8 +313,6 @@ void gui_settings_general()
     ShowHelpMarker(T("The folders where your games are stored"));
     } // !game_started
 
-    ImVec2 size;
-    size.x = 0.0f;
     size.y = ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().FramePadding.y * 2.0f;
     ImGui::Spacing();
 
