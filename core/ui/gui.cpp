@@ -25,6 +25,8 @@
 #include "network/ice.h"
 #include "input/gamepad_device.h"
 #include "gui_util.h"
+#include "cheats.h"
+#include "oslib/storage.h"
 #include "imgread/common.h"
 #include "emulator.h"
 #include "mainui.h"
@@ -70,7 +72,12 @@ std::unique_ptr<ImGuiDriver> imguiDriver;
 
 static bool inited = false;
 GuiState gui_state = GuiState::Main;
-static bool commandLineStart;
+// CUSTOM: always behave as if launched directly (single-game build),
+// so "Close Game"/"Exit" always fully exits the app instead of returning to the menu
+static bool commandLineStart = true;
+// CUSTOM: true when the loaded disc isn't Sonic Adventure (MK-51000); blocks the app
+// on the setup screen until the user picks the correct file, even across restarts.
+static bool wrongGameError = false;
 std::string launchOnExitUri;
 static u32 mouseButtons;
 static int mouseX, mouseY;
@@ -469,6 +476,15 @@ void gui_start_game(const std::string& path)
 void gui_stop_game(const std::string& message)
 {
 	const LockGuard lock(guiMutex);
+	// CUSTOM: wrong disc inserted -> block on the setup screen instead of exiting/closing
+	if (message.find("MK-51000") != std::string::npos)
+	{
+		emu.unloadGame();
+		reset_vmus();
+		wrongGameError = true;
+		gui_setState(GuiState::GameSetup);
+		return;
+	}
 	if (!commandLineStart)
 	{
 		// Exit to main menu
@@ -1083,7 +1099,8 @@ static bool systemdir_selected_callback(bool cancelled, std::string selection)
 		config::Settings::instance().load(false);
 		// Make sure the renderer type doesn't change mid-flight
 		config::RendererType = RenderType::OpenGL;
-		gui_setState(GuiState::Main);
+		// CUSTOM: go to our single-game setup screen instead of the normal library
+		gui_setState(GuiState::GameSetup);
 		if (config::ContentPath.get().empty())
 		{
 			scanner.stop();
@@ -1092,6 +1109,81 @@ static bool systemdir_selected_callback(bool cancelled, std::string selection)
 		SaveSettings();
 	}
 	return true;
+}
+
+// CUSTOM: single-game setup screen
+static void romFileSelected(bool cancelled, std::string path)
+{
+	if (!cancelled)
+		gui_runOnUiThread([path]() {
+			settings.content.path = path;
+			wrongGameError = false;
+			gui_start_game(path);
+		});
+}
+
+static void setupCheatFileSelected(bool cancelled, std::string path)
+{
+	if (!cancelled)
+		gui_runOnUiThread([path]() {
+			try {
+				cheatManager.loadCheatFile(path);
+			} catch (const FlycastException& e) {
+				gui_error(e.what());
+			}
+		});
+}
+
+static void gui_display_game_setup()
+{
+	fullScreenWindow(false);
+	ImguiStyleVar _(ImGuiStyleVar_WindowBorderSize, 0);
+	ImGui::Begin("##gamesetup", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar
+			| ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
+
+	ImGui::Text("%s", T("Sonic Adventure - Setup"));
+	ImGui::Separator();
+
+	if (wrongGameError)
+	{
+		ImGui::TextColored(ImVec4(1.f, 0.3f, 0.3f, 1.f), "%s",
+			T("This file is not Sonic Adventure (International). Please pick the correct file."));
+		ImGui::Separator();
+	}
+
+	const char *romTitle = T("Select Sonic Adventure file");
+	if (ImGui::Button(T("Choose Sonic Adventure ROM"), ScaledVec2(300, 50)))
+	{
+#ifdef __ANDROID__
+		if (!hostfs::addStorage(false, false, romTitle, romFileSelected))
+			ImGui::OpenPopup(romTitle);
+#else
+		ImGui::OpenPopup(romTitle);
+#endif
+	}
+	select_file_popup(romTitle, [](bool cancelled, std::string selection) {
+			romFileSelected(cancelled, selection);
+			return true;
+		}, true);
+
+	ImGui::Spacing();
+
+	const char *chtTitle = T("Select cheat file (optional)");
+	if (ImGui::Button(T("Load .cht file (optional)"), ScaledVec2(300, 50)))
+	{
+#ifdef __ANDROID__
+		if (!hostfs::addStorage(false, true, chtTitle, setupCheatFileSelected))
+			ImGui::OpenPopup(chtTitle);
+#else
+		ImGui::OpenPopup(chtTitle);
+#endif
+	}
+	select_file_popup(chtTitle, [](bool cancelled, std::string selection) {
+			setupCheatFileSelected(cancelled, selection);
+			return true;
+		}, true, "cht");
+
+	ImGui::End();
 }
 
 static void gui_display_onboarding()
@@ -1365,6 +1457,9 @@ void gui_display_ui()
 	case GuiState::Main:
 		//gui_display_demo();
 		gui_display_content();
+		break;
+	case GuiState::GameSetup:
+		gui_display_game_setup();
 		break;
 	case GuiState::Closed:
 		break;
