@@ -70,6 +70,7 @@ enum class GuiState {
 	NetworkStart,
 	Cheats,
 	Achievements,
+	GameSetup,	// CUSTOM: single-game setup screen (pick ROM + optional cheat file)
 };
 extern GuiState gui_state;
 
