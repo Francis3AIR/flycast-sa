@@ -406,6 +406,8 @@ void gui_settings_general()
 	ImGui::SameLine();
 	OptionCheckbox(T("Save"), config::AutoSaveState,
 			T("Save the state of the game when stopping"));
+	OptionCheckbox(T("Auto-start Sonic Adventure"), config::SAAutoStart,
+			T("Automatically start the game when the app is opened"));
 	OptionCheckbox(T("Naomi Free Play"), config::ForceFreePlay, T("Configure Naomi games in Free Play mode."));
 #if USE_DISCORD
 	OptionCheckbox(T("Discord Presence"), config::DiscordPresence, T("Show which game you are playing on Discord"));
