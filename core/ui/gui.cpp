@@ -1148,6 +1148,45 @@ static void romFileSelected(bool cancelled, std::string path)
 		});
 }
 
+// CUSTOM: a folder was picked. GDI images need this: their track files (track01.bin, ...) are
+// siblings of the .gdi, and Android's file picker only grants access to the single picked file
+// (-> "uid ... does not have android.permission.MANAGE_DOCUMENTS"). A folder grant covers all of them.
+static void romFolderSelected(bool cancelled, std::string path)
+{
+	if (cancelled)
+		return;
+	gui_runOnUiThread([path]() {
+		try {
+			std::string found;
+			int bestRank = 100;
+			for (const hostfs::FileInfo& entry : hostfs::storage().listContent(path))
+			{
+				if (entry.isDirectory)
+					continue;
+				std::string ext = get_file_extension(entry.name);
+				int rank = ext == "gdi" ? 0 : ext == "chd" ? 1 : ext == "cdi" ? 2 : ext == "cue" ? 3 : 100;
+				if (rank < bestRank)
+				{
+					bestRank = rank;
+					found = entry.path;
+				}
+			}
+			if (found.empty())
+			{
+				gui_error(T("No disc image (.gdi, .chd, .cdi or .cue) found in that folder."));
+				return;
+			}
+			config::SAGamePath = found;
+			SaveSettings();
+			settings.content.path = found;
+			wrongGameError = false;
+			gui_start_game(found);
+		} catch (const FlycastException& e) {
+			gui_error(e.what());
+		}
+	});
+}
+
 static void setupCheatFileSelected(bool cancelled, std::string path)
 {
 	if (!cancelled)
@@ -1201,15 +1240,21 @@ static void gui_display_game_setup()
 	ImGui::Spacing();
 
 	const char *romTitle = T("Select Sonic Adventure file");
-	if (ImGui::Button(T("Choose Sonic Adventure ROM"), ScaledVec2(300, 50)))
-	{
 #ifdef __ANDROID__
+	// CUSTOM: GDI (multi-file) needs the whole folder. Single-file images (CHD/CDI) can use the file picker.
+	const char *romFolderTitle = T("Select the folder containing Sonic Adventure");
+	if (ImGui::Button(T("Choose ROM Folder (GDI)"), ScaledVec2(300, 50)))
+		hostfs::addStorage(true, false, romFolderTitle, romFolderSelected);
+	ImGui::Spacing();
+	if (ImGui::Button(T("Choose ROM File (CHD/CDI)"), ScaledVec2(300, 50)))
+	{
 		if (!hostfs::addStorage(false, false, romTitle, romFileSelected))
 			ImGui::OpenPopup(romTitle);
+	}
 #else
+	if (ImGui::Button(T("Choose Sonic Adventure ROM"), ScaledVec2(300, 50)))
 		ImGui::OpenPopup(romTitle);
 #endif
-	}
 	select_file_popup(romTitle, [](bool cancelled, std::string selection) {
 			romFileSelected(cancelled, selection);
 			return true;
