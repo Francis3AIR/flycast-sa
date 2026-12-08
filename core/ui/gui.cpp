@@ -653,6 +653,18 @@ static void gui_display_commands()
 		if (IconButton(ICON_FA_POWER_OFF, commandLineStart ?  T("Exit") : T("Close Game"), ScaledVec2(buttonWidth, 50)).realize())
 			gui_stop_game();
 
+		// CUSTOM: stop the game and go back to our launcher screen, app stays open
+		if (IconButton(ICON_FA_ARROW_ROTATE_LEFT, T("Exit Game"), ScaledVec2(buttonWidth, 50)).realize())
+		{
+			emu.unloadGame();
+			reset_vmus();
+			gui_setState(GuiState::Main);
+		}
+
+		// CUSTOM: fully kill the process (native exit also terminates the hosting Java process on Android)
+		if (IconButton(ICON_FA_XMARK, T("Exit Application"), ScaledVec2(buttonWidth, 50)).realize())
+			exit(0);
+
 		ImGui::NextColumn();
 		{
 			DisabledScope _{!dc_savestateAllowed()};
@@ -1116,6 +1128,8 @@ static void romFileSelected(bool cancelled, std::string path)
 {
 	if (!cancelled)
 		gui_runOnUiThread([path]() {
+			config::SAGamePath = path;
+			SaveSettings();
 			settings.content.path = path;
 			wrongGameError = false;
 			gui_start_game(path);
@@ -1141,15 +1155,38 @@ static void gui_display_game_setup()
 	ImGui::Begin("##gamesetup", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar
 			| ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
 
-	ImGui::Text("%s", T("Sonic Adventure - Setup"));
+	ImGui::Text("%s", T("Sonic Adventure - Launcher"));
+	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - uiScaled(120));
+	if (IconButton(ICON_FA_GEAR, T("Settings"), ScaledVec2(100, 40)).realize())
+		gui_setState(GuiState::Settings);
 	ImGui::Separator();
 
-	if (wrongGameError)
+	bool configured = !wrongGameError && !config::SAGamePath.get().empty();
+
+	if (configured)
 	{
-		ImGui::TextColored(ImVec4(1.f, 0.3f, 0.3f, 1.f), "%s",
-			T("This file is not Sonic Adventure (International). Please pick the correct file."));
+		ImGui::Text("%s", T("Sonic Adventure (International)"));
 		ImGui::Separator();
+		if (ImGui::Button(T("Play"), ScaledVec2(300, 50)))
+		{
+			settings.content.path = config::SAGamePath.get();
+			gui_start_game(settings.content.path);
+		}
+		ImGui::End();
+		return;
 	}
+
+	ImGui::TextColored(ImVec4(1.f, 0.3f, 0.3f, 1.f), "%s",
+		T("Sonic Adventure (International) ROM not found."));
+	ImGui::Separator();
+
+	// CUSTOM: BIOS / home folder picker, reuses the same mechanism as first-run onboarding
+	const char *biosTitle = T("Select Flycast Home Folder");
+	if (ImGui::Button(T("Choose BIOS Folder"), ScaledVec2(300, 50)))
+		ImGui::OpenPopup(biosTitle);
+	select_file_popup(biosTitle, &systemdir_selected_callback);
+
+	ImGui::Spacing();
 
 	const char *romTitle = T("Select Sonic Adventure file");
 	if (ImGui::Button(T("Choose Sonic Adventure ROM"), ScaledVec2(300, 50)))
@@ -1424,6 +1461,9 @@ void gui_display_ui()
 		if (checkUWPProtocolActivation())
 			return;
 #endif
+		// CUSTOM: auto-start toggle, only kicks in once per cold start
+		if (config::SAAutoStart && !config::SAGamePath.get().empty() && settings.content.path.empty())
+			settings.content.path = config::SAGamePath.get();
 		if (!settings.content.path.empty() || settings.naomi.slave)
 		{
 #ifndef __ANDROID__
@@ -1455,10 +1495,8 @@ void gui_display_ui()
 		drawPauseIcon();
 		break;
 	case GuiState::Main:
-		//gui_display_demo();
-		gui_display_content();
-		break;
 	case GuiState::GameSetup:
+		// CUSTOM: always show our single-game launcher, never the stock multi-game library
 		gui_display_game_setup();
 		break;
 	case GuiState::Closed:
