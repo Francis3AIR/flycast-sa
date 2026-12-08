@@ -494,8 +494,18 @@ void gui_stop_game(const std::string& message)
 		ERROR_LOG(COMMON, "Flycast has stopped: %s", message.c_str());
 		emu.unloadGame();
 		reset_vmus();
+		std::string shown = message;
+		// CUSTOM: Android lost the folder permission (e.g. app reinstalled/updated): forget the saved
+		// path so the launcher asks for the ROM folder again instead of failing forever
+		if (message.find("Storage access failed") != std::string::npos
+				|| message.find("MANAGE_DOCUMENTS") != std::string::npos)
+		{
+			config::SAGamePath = std::string();
+			SaveSettings();
+			shown += "\n\nAndroid no longer lets the app read the game folder. Please select the ROM folder again.";
+		}
 		gui_setState(GuiState::GameSetup);
-		gui_error(Ts("Flycast has stopped.") + "\n\n" + message);
+		gui_error(Ts("Flycast has stopped.") + "\n\n" + shown);
 		return;
 	}
 	if (!commandLineStart)
@@ -1460,6 +1470,13 @@ static void gui_display_game_setup()
 		{
 			settings.content.path = config::SAGamePath.get();
 			gui_start_game(settings.content.path);
+		}
+		// CUSTOM: lets you pick the ROM folder again (e.g. after a reinstall lost the permission)
+		ImGui::Spacing();
+		if (ImGui::Button(T("Change ROM"), ScaledVec2(300, 50)))
+		{
+			config::SAGamePath = std::string();
+			SaveSettings();
 		}
 		ImGui::End();
 		return;
