@@ -874,7 +874,7 @@ void loadGameSpecificSettings()
 
 		// CUSTOM LOCK: this build only runs Sonic Adventure (MK-51000)
 		if (settings.content.gameId != "MK-51000")
-			throw FlycastException("This custom build only runs Sonic Adventure (MK-51000)");
+			throw FlycastException("This custom build only runs Sonic Adventure (disc id: " + settings.content.gameId + ")");
 	}
 
 	// Default per-game settings
