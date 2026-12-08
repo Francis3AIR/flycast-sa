@@ -461,8 +461,8 @@ void gui_open_settings()
 void gui_start_game(const std::string& path)
 {
 	const LockGuard lock(guiMutex);
-	if (gui_state != GuiState::Main && gui_state != GuiState::Closed && gui_state != GuiState::Commands
-			&& gui_state != GuiState::Pause)
+	if (gui_state != GuiState::Main && gui_state != GuiState::GameSetup && gui_state != GuiState::Closed
+			&& gui_state != GuiState::Commands && gui_state != GuiState::Pause)
 		return;
 	emu.unloadGame();
 	reset_vmus();
@@ -477,12 +477,24 @@ void gui_stop_game(const std::string& message)
 {
 	const LockGuard lock(guiMutex);
 	// CUSTOM: wrong disc inserted -> block on the setup screen instead of exiting/closing
-	if (message.find("MK-51000") != std::string::npos)
+	if (message.find("only runs Sonic Adventure") != std::string::npos)
 	{
 		emu.unloadGame();
 		reset_vmus();
 		wrongGameError = true;
 		gui_setState(GuiState::GameSetup);
+		gui_error(message);
+		return;
+	}
+	// CUSTOM: any real error (message not empty) goes back to our launcher and shows the error,
+	// instead of silently killing the app (which left a black screen on next start)
+	if (!message.empty())
+	{
+		ERROR_LOG(COMMON, "Flycast has stopped: %s", message.c_str());
+		emu.unloadGame();
+		reset_vmus();
+		gui_setState(GuiState::GameSetup);
+		gui_error(Ts("Flycast has stopped.") + "\n\n" + message);
 		return;
 	}
 	if (!commandLineStart)
@@ -658,7 +670,7 @@ static void gui_display_commands()
 		{
 			emu.unloadGame();
 			reset_vmus();
-			gui_setState(GuiState::Main);
+			gui_setState(GuiState::GameSetup);
 		}
 
 		// CUSTOM: fully kill the process (native exit also terminates the hosting Java process on Android)
@@ -1462,8 +1474,13 @@ void gui_display_ui()
 			return;
 #endif
 		// CUSTOM: auto-start toggle, only kicks in once per cold start
-		if (config::SAAutoStart && !config::SAGamePath.get().empty() && settings.content.path.empty())
-			settings.content.path = config::SAGamePath.get();
+		static bool autoStartDone = false;
+		if (!autoStartDone)
+		{
+			autoStartDone = true;
+			if (config::SAAutoStart && !config::SAGamePath.get().empty() && settings.content.path.empty())
+				settings.content.path = config::SAGamePath.get();
+		}
 		if (!settings.content.path.empty() || settings.naomi.slave)
 		{
 #ifndef __ANDROID__
