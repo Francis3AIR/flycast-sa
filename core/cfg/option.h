@@ -498,6 +498,9 @@ extern Option<bool> RamMod32MB;
 extern Option<bool> OpenGlChecks;
 
 extern Option<std::vector<std::string>, false> ContentPath;
+// CUSTOM: single-game build settings
+extern Option<std::string, false> SAGamePath;
+extern Option<bool, false> SAAutoStart;
 extern Option<std::vector<std::string>, false> BiosPath;
 extern Option<std::string, false> VMUPath;
 extern Option<std::vector<std::string>, false> SavestatePath;
