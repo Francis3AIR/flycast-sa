@@ -142,6 +142,9 @@ Option<bool> RamMod32MB("Dreamcast.RamMod32MB", false);
 Option<bool> OpenGlChecks("OpenGlChecks", false, "validate");
 
 Option<std::vector<std::string>, false> ContentPath("Dreamcast.ContentPath");
+// CUSTOM: single-game build settings
+Option<std::string, false> SAGamePath("Dreamcast.SAGamePath");
+Option<bool, false> SAAutoStart("Dreamcast.SAAutoStart", false);
 Option<std::vector<std::string>, false> BiosPath("Dreamcast.BiosPath");
 Option<std::string, false> VMUPath("Dreamcast.VMUPath");
 Option<std::vector<std::string>, false> SavestatePath("Dreamcast.SavestatePath");
