@@ -566,221 +566,6 @@ void cycleSaveStateSlot(int step)
 }
 
 
-// ---------------------------------------------------------------------------------------------
-// CUSTOM: RAM probe (TEST BUILD). Helps find which RAM bytes tell "cutscene" from "gameplay".
-// Pause menu -> mark "Cutscene" / "Gameplay" several times, then "Analyze". Bytes that stay constant
-// inside each group but differ between groups are the candidates. Result is shown on screen and
-// saved to <home folder>/data/sa_probe.txt
-// ---------------------------------------------------------------------------------------------
-namespace saprobe
-{
-constexpr int NG = 5;
-static const char * const groupName[NG] = { "cut", "play", "logo", "title", "menu" };
-static const char groupLetter[NG] = { 'C', 'P', 'L', 'T', 'M' };
-
-struct Cand
-{
-	u32 off;
-	u8 v[NG];
-};
-
-static std::vector<u8> ref[NG];		// first snapshot of each group
-static std::vector<u8> varies[NG];	// 1 = byte changed between snapshots of the same group
-static int count[NG] = {};
-static std::vector<Cand> cands;
-static size_t totalCands = 0;
-static bool overlayOn = false;
-
-// Known candidates for the "game mode" byte, from the Sonic Retro forum (unverified for this disc)
-static const u32 modeAddrs[] = { 0x8C7649F0, 0x8C7694D0, 0x8C768B38 };
-
-static u8 peek(u32 off) {
-	return mem_b[off];
-}
-
-static void mark(int group)
-{
-	const size_t n = RAM_SIZE;
-	if (count[group] == 0)
-	{
-		ref[group].assign(&mem_b[0], &mem_b[0] + n);
-		varies[group].assign(n, 0);
-	}
-	else
-	{
-		for (size_t i = 0; i < n && i < ref[group].size(); i++)
-			if (mem_b[i] != ref[group][i])
-				varies[group][i] = 1;
-	}
-	count[group]++;
-	cands.clear();
-	totalCands = 0;
-}
-
-static std::string analyze()
-{
-	cands.clear();
-	totalCands = 0;
-	if (count[0] == 0 || count[1] == 0)
-		return "Mark at least one CUTSCENE and one GAMEPLAY first";
-	size_t n = ref[0].size();
-	for (int g = 1; g < NG; g++)
-		if (count[g] > 0)
-			n = std::min(n, ref[g].size());
-	std::vector<Cand> all;
-	for (size_t i = 0; i < n; i++)
-	{
-		// must be constant inside every marked group, and differ between cutscene and gameplay
-		bool ok = true;
-		for (int g = 0; g < NG && ok; g++)
-			if (count[g] > 0 && varies[g][i])
-				ok = false;
-		if (!ok || ref[0][i] == ref[1][i])
-			continue;
-		Cand c;
-		c.off = (u32)i;
-		for (int g = 0; g < NG; g++)
-			c.v[g] = count[g] > 0 ? ref[g][i] : 0;
-		all.push_back(c);
-	}
-	totalCands = all.size();
-	// Rank: more distinct values across the marked groups first (a real "screen id" separates them all),
-	// then small values (flags / enums), then by address
-	auto distinct = [](const Cand& c) {
-		int d = 0;
-		for (int g = 0; g < NG; g++)
-		{
-			if (count[g] == 0)
-				continue;
-			bool seen = false;
-			for (int h = 0; h < g; h++)
-				if (count[h] > 0 && c.v[h] == c.v[g])
-					seen = true;
-			if (!seen)
-				d++;
-		}
-		return d;
-	};
-	auto maxv = [](const Cand& c) {
-		int m = 0;
-		for (int g = 0; g < NG; g++)
-			if (count[g] > 0)
-				m = std::max(m, (int)c.v[g]);
-		return m;
-	};
-	std::stable_sort(all.begin(), all.end(), [&](const Cand& a, const Cand& b) {
-		int da = distinct(a), db = distinct(b);
-		if (da != db)
-			return da > db;
-		int ma = maxv(a), mb = maxv(b);
-		if (ma != mb)
-			return ma < mb;
-		return a.off < b.off;
-	});
-	if (all.size() > 300)
-		all.resize(300);
-	cands = all;
-
-	std::string path = get_writable_data_path("sa_probe.txt");
-	FILE *f = fopen(path.c_str(), "w");
-	if (f != nullptr)
-	{
-		fprintf(f, "marks:");
-		for (int g = 0; g < NG; g++)
-			fprintf(f, " %s=%d", groupName[g], count[g]);
-		fprintf(f, "  total candidates=%zu (top %zu listed)\n", totalCands, cands.size());
-		for (const Cand& c : cands)
-		{
-			fprintf(f, "%08X", 0x8C000000u + c.off);
-			for (int g = 0; g < NG; g++)
-			{
-				if (count[g] > 0)
-					fprintf(f, " %s=%02X", groupName[g], c.v[g]);
-				else
-					fprintf(f, " %s=--", groupName[g]);
-			}
-			fprintf(f, "\n");
-		}
-		fclose(f);
-	}
-	return strprintf("%zu candidates (top 300 saved to sa_probe.txt)", totalCands);
-}
-
-static void reset()
-{
-	for (int g = 0; g < NG; g++)
-	{
-		ref[g].clear();
-		ref[g].shrink_to_fit();
-		varies[g].clear();
-		varies[g].shrink_to_fit();
-		count[g] = 0;
-	}
-	cands.clear();
-	totalCands = 0;
-}
-
-static std::string marksText()
-{
-	std::string t;
-	for (int g = 0; g < NG; g++)
-		t += strprintf("%s%s=%d", g == 0 ? "" : " ", groupName[g], count[g]);
-	return t;
-}
-
-static void drawOverlay()
-{
-	if (!overlayOn || !game_started || !settings.platform.isConsole())
-		return;
-	ImDrawList *dl = ImGui::GetForegroundDrawList();
-	const float fs = uiScaled(16.f);
-	float x = insetLeft + uiScaled(8.f);
-	float y = uiScaled(8.f);
-	std::vector<std::string> lines;
-	lines.push_back("SA probe  marks: " + marksText());
-	std::string modes = "mode:";
-	for (u32 a : modeAddrs)
-		modes += strprintf(" %X=%02X", a & 0xFFFFFF, peek(a & 0xFFFFFF));
-	lines.push_back(modes);
-	if (!cands.empty())
-	{
-		// how many of the top candidates currently match each group's value
-		const size_t top = std::min<size_t>(cands.size(), 40);
-		int match[NG] = {};
-		for (size_t i = 0; i < top; i++)
-		{
-			u8 cur = peek(cands[i].off);
-			for (int g = 0; g < NG; g++)
-				if (count[g] > 0 && cur == cands[i].v[g])
-					match[g]++;
-		}
-		std::string m = strprintf("top%zu match:", top);
-		for (int g = 0; g < NG; g++)
-			if (count[g] > 0)
-				m += strprintf(" %c=%d", groupLetter[g], match[g]);
-		lines.push_back(m);
-		for (size_t i = 0; i < std::min<size_t>(cands.size(), 5); i++)
-		{
-			std::string l = strprintf("%08X now=%02X |", 0x8C000000u + cands[i].off, peek(cands[i].off));
-			for (int g = 0; g < NG; g++)
-				if (count[g] > 0)
-					l += strprintf(" %c%02X", groupLetter[g], cands[i].v[g]);
-			lines.push_back(l);
-		}
-	}
-	float w = 0.f;
-	for (const std::string& l : lines)
-		w = std::max(w, ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, l.c_str()).x);
-	dl->AddRectFilled(ImVec2(x - 4.f, y - 4.f), ImVec2(x + w + 4.f, y + lines.size() * (fs + 2.f) + 4.f),
-			0xB0000000);
-	for (const std::string& l : lines)
-	{
-		dl->AddText(nullptr, fs, ImVec2(x, y), 0xFF00FFFF, l.c_str());
-		y += fs + 2.f;
-	}
-}
-}	// namespace saprobe
-
 static void gui_display_commands()
 {
 	fullScreenWindow(false);
@@ -908,27 +693,6 @@ static void gui_display_commands()
 		// CUSTOM: fully kill the process (native exit also terminates the hosting Java process on Android)
 		if (IconButton(ICON_FA_XMARK, T("Exit Application"), ScaledVec2(buttonWidth, 50)).realize())
 			exit(0);
-
-		// CUSTOM: RAM probe (test build)
-		if (settings.platform.isConsole())
-		{
-			ImGui::TextUnformatted(("Probe: " + saprobe::marksText()).c_str());
-			if (IconButton(ICON_FA_MASK, "Mark: CUTSCENE (in-game)", ScaledVec2(buttonWidth, 50)).realize())
-				saprobe::mark(0);
-			if (IconButton(ICON_FA_MASK, "Mark: GAMEPLAY (controlling)", ScaledVec2(buttonWidth, 50)).realize())
-				saprobe::mark(1);
-			if (IconButton(ICON_FA_MASK, "Mark: LOGOS / intro", ScaledVec2(buttonWidth, 50)).realize())
-				saprobe::mark(2);
-			if (IconButton(ICON_FA_MASK, "Mark: TITLE screen", ScaledVec2(buttonWidth, 50)).realize())
-				saprobe::mark(3);
-			if (IconButton(ICON_FA_MASK, "Mark: MENU (memory card...)", ScaledVec2(buttonWidth, 50)).realize())
-				saprobe::mark(4);
-			if (IconButton(ICON_FA_MASK, "Probe: Analyze", ScaledVec2(buttonWidth, 50)).realize())
-				os_notify(saprobe::analyze().c_str(), 6000);
-			if (IconButton(ICON_FA_MASK, "Probe: Reset", ScaledVec2(buttonWidth, 50)).realize())
-				saprobe::reset();
-			ImGui::Checkbox("Probe overlay", &saprobe::overlayOn);
-		}
 
 		ImGui::NextColumn();
 		{
@@ -1631,12 +1395,56 @@ static void draw()
 }
 }	// namespace sacredits
 
+// CUSTOM: cover art of the selected Sonic Adventure disc, using the app's regular boxart system
+// (offline parse of the disc + thegamesdb fetch, cached on disk after the first time).
+static void drawLauncherCover(float contentY)
+{
+	static std::string cachedPath;
+	static GameMedia cachedGame;
+	static bool cachedValid = false;
+	static int nextTryFrame = 0;
+
+	const std::string path = config::SAGamePath.get();
+	if (path.empty())
+		return;
+	const int frame = ImGui::GetFrameCount();
+	if (path != cachedPath || (!cachedValid && frame >= nextTryFrame))
+	{
+		cachedPath = path;
+		cachedValid = false;
+		nextTryFrame = frame + 120;
+		try {
+			hostfs::FileInfo info = hostfs::storage().getFileInfo(path);
+			cachedGame = GameMedia();
+			cachedGame.name = info.name;
+			cachedGame.path = path;
+			cachedGame.fileName = info.name;
+			cachedGame.gameName = get_file_basename(info.name);
+			cachedValid = true;
+		} catch (...) {
+			// storage not ready (or permission lost): retry in a couple of seconds
+		}
+	}
+	if (!cachedValid)
+		return;
+	GameBoxart art = boxart.getBoxartAndLoad(cachedGame);
+	if (art.boxartPath.empty())
+		return;
+
+	const ImVec2 savedPos = ImGui::GetCursorPos();
+	ImGui::SetCursorPos(ImVec2(ImGui::GetStyle().WindowPadding.x + uiScaled(300.f + 40.f), contentY));
+	ImguiFileTexture tex(art.boxartPath);
+	tex.draw(ScaledVec2(130, 130));
+	ImGui::SetCursorPos(savedPos);
+}
+
 static void gui_display_game_setup()
 {
 	fullScreenWindow(false);
 	ImguiStyleVar _(ImGuiStyleVar_WindowBorderSize, 0);
+	// NoBringToFrontOnFocus: touching the launcher must not push it over the credits window (links stay clickable)
 	ImGui::Begin("##gamesetup", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar
-			| ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
+			| ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoBringToFrontOnFocus);
 
 	const float headerY = ImGui::GetCursorPosY();
 	ImGui::Text("%s", T("Sonic Adventure - Launcher"));
@@ -1653,6 +1461,7 @@ static void gui_display_game_setup()
 	{
 		ImGui::Text("%s", T("Sonic Adventure (International)"));
 		ImGui::Separator();
+		drawLauncherCover(ImGui::GetCursorPosY());
 		{
 			// Play only works while the author credits are on screen (see sacredits)
 			DisabledScope _playScope{!sacredits::visible()};
@@ -2109,7 +1918,6 @@ void gui_draw_osd()
 	}
 	if (!settings.raHardcoreMode)
 		lua::overlay();
-	saprobe::drawOverlay();
 	vgamepad::draw();
     ImGui::Render();
 	uiThreadRunner.execTasks();
