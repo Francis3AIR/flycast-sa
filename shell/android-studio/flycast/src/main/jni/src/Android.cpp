@@ -308,13 +308,16 @@ extern "C" JNIEXPORT void JNICALL Java_com_flycast_emulator_emu_JNIdc_stop(JNIEn
 	input_term();
 }
 
-// Called from the UI (author credits in gui.cpp)
+// Called from the UI (author credits in gui.cpp, declared in namespace sacredits)
+namespace sacredits
+{
 void sa_openLink(const char *url)
 {
 	if (g_activity == nullptr || openLinkMid == nullptr)
 		return;
 	jni::String str(url);
 	jni::env()->CallVoidMethod(g_activity, openLinkMid, (jstring)str);
+}
 }
 
 void sa_copyText(const char *text)
