@@ -58,6 +58,8 @@ extern jmethodID showScreenKeyboardMid;
 static jmethodID onGameStateChangeMid;
 extern jmethodID setVGamepadEditModeMid;
 static jmethodID showAlertDialogMid;
+static jmethodID openLinkMid;
+static jmethodID copyTextMid;
 
 static void emuEventCallback(Event event, void *)
 {
@@ -306,6 +308,23 @@ extern "C" JNIEXPORT void JNICALL Java_com_flycast_emulator_emu_JNIdc_stop(JNIEn
 	input_term();
 }
 
+// Called from the UI (author credits in gui.cpp)
+void sa_openLink(const char *url)
+{
+	if (g_activity == nullptr || openLinkMid == nullptr)
+		return;
+	jni::String str(url);
+	jni::env()->CallVoidMethod(g_activity, openLinkMid, (jstring)str);
+}
+
+void sa_copyText(const char *text)
+{
+	if (g_activity == nullptr || copyTextMid == nullptr)
+		return;
+	jni::String str(text);
+	jni::env()->CallVoidMethod(g_activity, copyTextMid, (jstring)str);
+}
+
 static void *render_thread_func(void *)
 {
 	try {
@@ -505,6 +524,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_flycast_emulator_BaseGLActivity_regis
         onGameStateChangeMid = env->GetMethodID(actClass, "onGameStateChange", "(Z)V");
         setVGamepadEditModeMid = env->GetMethodID(actClass, "setVGamepadEditMode", "(Z)V");
         showAlertDialogMid = env->GetMethodID(actClass, "showAlertDialog", "(Ljava/lang/String;)V");
+        openLinkMid = env->GetMethodID(actClass, "openLink", "(Ljava/lang/String;)V");
+        copyTextMid = env->GetMethodID(actClass, "copyText", "(Ljava/lang/String;)V");
     }
 }
 
