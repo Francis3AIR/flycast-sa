@@ -62,6 +62,10 @@ static ImVec2 StickPos;	// analog stick position [-1, 1]
 constexpr char const *BTN_PATH = "picture/buttons.png";
 constexpr char const *BTN_PATH_ARCADE = "picture/buttons-arcade.png";
 constexpr char const *CFG_SECTION = "vgamepad";
+// On-screen size multiplier of every virtual gamepad control (and its touch hitbox).
+// 1.0 = original size. The 1024x512 buttons.png keeps full sharpness at any value.
+// Default offsets in Layout[] below are tuned for 1.25 so nothing overlaps.
+constexpr float BTN_SCALE = 1.25f;
 
 void displayCommands()
 {
@@ -500,18 +504,18 @@ struct LayoutElement
 	}
 };
 static LayoutElement Layout[] {
-	{ "dpad",      32.f, -24.f, 192.f, 192.f },
-	{ "buttons",  -24.f, -24.f, 192.f, 192.f },
-	{ "start",      0.f, -24.f,  64.f,  64.f },
-	{ "LT",      -134.f,-240.f,  90.f,  64.f },
-	{ "RT",       -32.f,-240.f,  90.f,  64.f },
-	{ "analog",    40.f,-320.f, 128.f, 128.f },
-	{ "fforward", -24.f,  24.f,  64.f,  64.f },
+	{ "dpad",      32.f, -24.f, 192.f * BTN_SCALE, 192.f * BTN_SCALE },
+	{ "buttons",  -24.f, -24.f, 192.f * BTN_SCALE, 192.f * BTN_SCALE },
+	{ "start",      0.f, -24.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
+	{ "LT",      -152.f,-270.f,  90.f * BTN_SCALE, 64.f * BTN_SCALE },
+	{ "RT",       -32.f,-270.f,  90.f * BTN_SCALE, 64.f * BTN_SCALE },
+	{ "analog",    40.f,-320.f, 128.f * BTN_SCALE, 128.f * BTN_SCALE },
+	{ "fforward", -24.f,  24.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
 
-	{ "btn4",     -24.f,-216.f,  64.f,  64.f },
-	{ "btn5",    -152.f,-216.f,  64.f,  64.f },
-	{ "service",  -24.f,  96.f,  64.f,  64.f },
-	{ "inscard",   40.f,-250.f,  64.f,  64.f },
+	{ "btn4",     -24.f,-270.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
+	{ "btn5",    -152.f,-270.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
+	{ "service",  -24.f, 112.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
+	{ "inscard",  220.f,-262.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
 };
 
 static void applyLayout()
@@ -525,30 +529,30 @@ static void applyLayout()
 	x = Layout[Elem_DPad].x * dcw - dx;
 	y = Layout[Elem_DPad].y * 480.f;
 	scale = Layout[Elem_DPad].scale * uiscale;
-	Controls[Left].pos =   { x + 0.f * scale, y + 64.f * scale };
-	Controls[Up].pos =     { x + 64.f * scale, y + 0.f * scale };
-	Controls[Right].pos =  { x + 128.f * scale, y + 64.f * scale };
-	Controls[Down].pos =   { x + 64.f * scale, y + 128.f * scale };
+	Controls[Left].pos =   { x + 0.f * scale, y + 64.f * BTN_SCALE * scale };
+	Controls[Up].pos =     { x + 64.f * BTN_SCALE * scale, y + 0.f * scale };
+	Controls[Right].pos =  { x + 128.f * BTN_SCALE * scale, y + 64.f * BTN_SCALE * scale };
+	Controls[Down].pos =   { x + 64.f * BTN_SCALE * scale, y + 128.f * BTN_SCALE * scale };
 	for (int control = Left; control <= Down; control++)
-		Controls[control].size = { 64.f * scale, 64.f * scale };
+		Controls[control].size = { 64.f * BTN_SCALE * scale, 64.f * BTN_SCALE * scale };
 
 	Controls[LeftUp].pos =     { x + 0.f * scale, y + 0.f * scale };
-	Controls[LeftDown].pos =   { x + 0.f * scale, y + 128.f * scale };
-	Controls[RightUp].pos =    { x + 128.f * scale, y + 0.f * scale };
-	Controls[RightDown].pos =  { x + 128.f * scale, y + 128.f * scale };
+	Controls[LeftDown].pos =   { x + 0.f * scale, y + 128.f * BTN_SCALE * scale };
+	Controls[RightUp].pos =    { x + 128.f * BTN_SCALE * scale, y + 0.f * scale };
+	Controls[RightDown].pos =  { x + 128.f * BTN_SCALE * scale, y + 128.f * BTN_SCALE * scale };
 	for (int control = LeftUp; control <= RightDown; control++)
-		Controls[control].size = { 64.f * scale, 64.f * scale };
+		Controls[control].size = { 64.f * BTN_SCALE * scale, 64.f * BTN_SCALE * scale };
 
 	// Buttons
 	x = Layout[Elem_Buttons].x * dcw - dx;
 	y = Layout[Elem_Buttons].y * 480.f;
 	scale = Layout[Elem_Buttons].scale * uiscale;
-	Controls[X].pos =  { x + 0.f * scale, y + 64.f * scale };
-	Controls[Y].pos =  { x + 64.f * scale, y + 0.f * scale };
-	Controls[B].pos =  { x + 128.f * scale, y + 64.f * scale };
-	Controls[A].pos =  { x + 64.f * scale, y + 128.f * scale };
+	Controls[X].pos =  { x + 0.f * scale, y + 64.f * BTN_SCALE * scale };
+	Controls[Y].pos =  { x + 64.f * BTN_SCALE * scale, y + 0.f * scale };
+	Controls[B].pos =  { x + 128.f * BTN_SCALE * scale, y + 64.f * BTN_SCALE * scale };
+	Controls[A].pos =  { x + 64.f * BTN_SCALE * scale, y + 128.f * BTN_SCALE * scale };
 	for (int control = X; control <= A; control++)
-		Controls[control].size = { 64.f * scale, 64.f * scale };
+		Controls[control].size = { 64.f * BTN_SCALE * scale, 64.f * BTN_SCALE * scale };
 
 	// Start
 	scale = Layout[Elem_Start].scale * uiscale;
@@ -571,8 +575,8 @@ static void applyLayout()
 	scale = Layout[Elem_Analog].scale * uiscale;
 	Controls[AnalogArea].pos =   { x, y };
 	Controls[AnalogArea].size =  { Layout[Elem_Analog].dw * scale, Layout[Elem_Analog].dh * scale };
-	Controls[AnalogStick].pos =  { x + 32.f * scale, y + 32.f * scale };
-	Controls[AnalogStick].size = { 64.f * scale, 64.f * scale };
+	Controls[AnalogStick].pos =  { x + 32.f * BTN_SCALE * scale, y + 32.f * BTN_SCALE * scale };
+	Controls[AnalogStick].size = { 64.f * BTN_SCALE * scale, 64.f * BTN_SCALE * scale };
 
 	// Fast forward
 	scale = Layout[Elem_FForward].scale * uiscale;
