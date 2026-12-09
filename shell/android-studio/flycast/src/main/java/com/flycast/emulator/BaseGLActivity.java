@@ -3,6 +3,9 @@ package com.flycast.emulator;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -158,6 +161,38 @@ public abstract class BaseGLActivity extends Activity implements ActivityCompat.
             }
         }
         Log.i("flycast", "BaseGLActivity.onCreate done");
+    }
+
+	// Called from native code (author credits links)
+    public void openLink(final String url)
+    {
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception e) {
+                    Log.e("flycast", "openLink failed", e);
+                }
+            }
+        });
+    }
+
+    // Called from native code (author credits: copy Discord user)
+    public void copyText(final String text)
+    {
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null)
+                        cm.setPrimaryClip(ClipData.newPlainText("text", text));
+                } catch (Exception e) {
+                    Log.e("flycast", "copyText failed", e);
+                }
+            }
+        });
     }
 
 	// Called from native code
