@@ -411,6 +411,7 @@ void draw()
 		// CUSTOM: permanently disable X and Y buttons (hidden + no touch)
 		Controls[X].disabled = true;
 		Controls[Y].disabled = true;
+		Controls[FastForward].disabled = true;
 	}
 		
 	ImDrawList *drawList = ImGui::GetBackgroundDrawList();
@@ -503,19 +504,24 @@ struct LayoutElement
 			y = 1.f - h + dy / 480.f * uiscale;
 	}
 };
+// Default layout, taken from the author's own tuned screenshot (2340x1080 phone).
+// dx/dy are in dc coords (480 high), positive = from the left/top, negative = from the right/bottom,
+// 0 = centered. Sizes follow BTN_SCALE. Bump LAYOUT_VERSION whenever these defaults change so that
+// layouts saved by older builds (which may be off-screen) are ignored once.
+static constexpr int LAYOUT_VERSION = 2;
 static LayoutElement Layout[] {
-	{ "dpad",      32.f, -24.f, 192.f * BTN_SCALE, 192.f * BTN_SCALE },
-	{ "buttons",  -24.f, -24.f, 192.f * BTN_SCALE, 192.f * BTN_SCALE },
-	{ "start",      0.f, -24.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
-	{ "LT",      -152.f,-270.f,  90.f * BTN_SCALE, 64.f * BTN_SCALE },
-	{ "RT",       -32.f,-270.f,  90.f * BTN_SCALE, 64.f * BTN_SCALE },
-	{ "analog",    40.f,-320.f, 128.f * BTN_SCALE, 128.f * BTN_SCALE },
-	{ "fforward", -24.f,  24.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
+	{ "dpad",      12.f,  11.f, 192.f * BTN_SCALE, 192.f * BTN_SCALE },
+	{ "buttons",  -34.f, -18.f, 192.f * BTN_SCALE, 192.f * BTN_SCALE },
+	{ "start",      0.f,  -8.f,  64.f * BTN_SCALE,  64.f * BTN_SCALE },
+	{ "LT",      -107.f,-216.f,  90.f * BTN_SCALE,  64.f * BTN_SCALE },
+	{ "RT",        -8.f,-216.f,  90.f * BTN_SCALE,  64.f * BTN_SCALE },
+	{ "analog",    64.f, -35.f, 128.f * BTN_SCALE * 1.2f, 128.f * BTN_SCALE * 1.2f },
+	{ "fforward", -24.f,  24.f,   0.f,   0.f },	// CUSTOM: removed (zero size: not draggable in the editor)
 
-	{ "btn4",     -24.f,-270.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
-	{ "btn5",    -152.f,-270.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
-	{ "service",  -24.f, 112.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
-	{ "inscard",  220.f,-262.f,  64.f * BTN_SCALE, 64.f * BTN_SCALE },
+	{ "btn4",     -24.f,-270.f,  64.f * BTN_SCALE,  64.f * BTN_SCALE },
+	{ "btn5",    -152.f,-270.f,  64.f * BTN_SCALE,  64.f * BTN_SCALE },
+	{ "service",  -24.f, 112.f,  64.f * BTN_SCALE,  64.f * BTN_SCALE },
+	{ "inscard",  220.f,-262.f,  64.f * BTN_SCALE,  64.f * BTN_SCALE },
 };
 
 static void applyLayout()
@@ -575,8 +581,9 @@ static void applyLayout()
 	scale = Layout[Elem_Analog].scale * uiscale;
 	Controls[AnalogArea].pos =   { x, y };
 	Controls[AnalogArea].size =  { Layout[Elem_Analog].dw * scale, Layout[Elem_Analog].dh * scale };
-	Controls[AnalogStick].pos =  { x + 32.f * BTN_SCALE * scale, y + 32.f * BTN_SCALE * scale };
-	Controls[AnalogStick].size = { 64.f * BTN_SCALE * scale, 64.f * BTN_SCALE * scale };
+	// the stick is always the middle half of the analog area
+	Controls[AnalogStick].pos =  { x + Layout[Elem_Analog].dw * scale / 4.f, y + Layout[Elem_Analog].dh * scale / 4.f };
+	Controls[AnalogStick].size = { Layout[Elem_Analog].dw * scale / 2.f, Layout[Elem_Analog].dh * scale / 2.f };
 
 	// Fast forward
 	scale = Layout[Elem_FForward].scale * uiscale;
@@ -611,9 +618,12 @@ void applyUiScale() {
 
 static void loadLayout()
 {
+	// layouts saved by an older build (older defaults) are ignored once
+	const bool keepSaved = config::loadInt(CFG_SECTION, "layout_version", 0) == LAYOUT_VERSION;
 	for (auto& element : Layout) {
 		element.reset();
-		element.load();
+		if (keepSaved)
+			element.load();
 	}
 	applyLayout();
 }
@@ -621,6 +631,7 @@ static void loadLayout()
 static void saveLayout()
 {
 	config::setAutoSave(false);
+	config::saveInt(CFG_SECTION, "layout_version", LAYOUT_VERSION);
 	for (auto& element : Layout)
 		element.save();
 	config::setAutoSave(false);
@@ -674,6 +685,8 @@ static void enableAllControls()
 {
 	for (auto& control : Controls)
 		control.disabled = false;
+	// CUSTOM: fast-forward button removed (hidden + no touch)
+	Controls[FastForward].disabled = true;
 }
 
 static void disableControl(ControlId ctrlId)
